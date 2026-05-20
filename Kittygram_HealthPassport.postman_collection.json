@@ -12,7 +12,10 @@
     { "key": "cat_id", "value": "5", "type": "string" },
     { "key": "foreign_cat_id", "value": "6", "type": "string" },
     { "key": "clinic_id", "value": "1", "type": "string" },
-    { "key": "record_id", "value": "1", "type": "string" }
+    { "key": "record_id", "value": "1", "type": "string" },
+    { "key": "vaccination_id", "value": "1", "type": "string" },
+    { "key": "diagnosis_id", "value": "1", "type": "string" },
+    { "key": "reminder_id", "value": "1", "type": "string" }
   ],
   "item": [
     {
@@ -195,6 +198,174 @@
           "path": ["api", "swagger", ""]
         },
         "description": "Это для скриншота **Swagger UI** в браузере, не в Postman. Открой URL в Chrome."
+      }
+    },
+    {
+      "name": "12. Создание прививки (POST /api/health/vaccinations/) — 201",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Token {{ivan_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cat\": {{cat_id}},\n  \"vaccine_name\": \"Nobivac Tricat Trio\",\n  \"manufacturer\": \"MSD Animal Health\",\n  \"serial_number\": \"A123456\",\n  \"vaccination_date\": \"2026-04-10\",\n  \"valid_until\": \"2027-04-10\",\n  \"clinic\": {{clinic_id}},\n  \"doctor_name\": \"Иванова А.В.\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/health/vaccinations/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "vaccinations", ""]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "try { const id = pm.response.json().id; if (id) pm.collectionVariables.set('vaccination_id', id); } catch(e) {}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. valid_until раньше vaccination_date — 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Token {{ivan_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cat\": {{cat_id}},\n  \"vaccine_name\": \"Тестовая\",\n  \"vaccination_date\": \"2026-04-10\",\n  \"valid_until\": \"2026-03-01\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/health/vaccinations/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "vaccinations", ""]
+        }
+      }
+    },
+    {
+      "name": "14. Действующие прививки кота — 200",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/health/vaccinations/cat/{{cat_id}}/active/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "vaccinations", "cat", "{{cat_id}}", "active", ""]
+        }
+      }
+    },
+    {
+      "name": "15. Создание диагноза (POST /api/health/diagnoses/) — 201",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Token {{ivan_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cat\": {{cat_id}},\n  \"title\": \"Гингивит\",\n  \"description\": \"Хроническое воспаление дёсен\",\n  \"diagnosed_at\": \"2026-04-15\",\n  \"status\": \"active\",\n  \"doctor_name\": \"Иванова А.В.\",\n  \"clinic\": {{clinic_id}}\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/health/diagnoses/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "diagnoses", ""]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "try { const id = pm.response.json().id; if (id) pm.collectionVariables.set('diagnosis_id', id); } catch(e) {}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. Отметить диагноз излеченным (POST .../mark_cured/) — 200",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Token {{ivan_token}}" }],
+        "url": {
+          "raw": "{{base_url}}/api/health/diagnoses/{{diagnosis_id}}/mark_cured/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "diagnoses", "{{diagnosis_id}}", "mark_cured", ""]
+        }
+      }
+    },
+    {
+      "name": "17. Создание напоминания (POST /api/health/reminders/) — 201",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Token {{ivan_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cat\": {{cat_id}},\n  \"remind_at\": \"2026-12-01\",\n  \"message\": \"Записаться на ежегодную прививку\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/health/reminders/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "reminders", ""]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "try { const id = pm.response.json().id; if (id) pm.collectionVariables.set('reminder_id', id); } catch(e) {}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Напоминание с прошедшей датой — 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Token {{ivan_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cat\": {{cat_id}},\n  \"remind_at\": \"2020-01-01\",\n  \"message\": \"Тест\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/health/reminders/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health", "reminders", ""]
+        }
+      }
+    },
+    {
+      "name": "19. JWT: получить access/refresh (POST /api/auth/jwt/create/) — 200",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"ivan\",\n  \"password\": \"pass1234\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/auth/jwt/create/",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "jwt", "create", ""]
+        }
       }
     }
   ]

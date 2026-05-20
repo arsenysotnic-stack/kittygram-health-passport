@@ -8,11 +8,14 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 
 from cats.models import Cat
-from .filters import HealthRecordFilter
-from .models import Clinic, HealthRecord
-from .permissions import IsCatOwnerOrReadOnly
+from .filters import (
+    DiagnosisFilter, HealthRecordFilter, ReminderFilter, VaccinationFilter,
+)
+from .models import Clinic, Diagnosis, HealthRecord, Reminder, Vaccination
+from .permissions import IsCatOwnerOrReadOnly, IsReminderOwner
 from .serializers import (
-    ClinicSerializer, HealthRecordSerializer, HealthRecordCreateSerializer
+    ClinicSerializer, DiagnosisSerializer, HealthRecordSerializer,
+    HealthRecordCreateSerializer, ReminderSerializer, VaccinationSerializer,
 )
 
 
@@ -147,3 +150,135 @@ class HealthRecordViewSet(viewsets.ModelViewSet):
             'overdue': totals['overdue'],
             'by_type': by_type,
         })
+
+
+class VaccinationViewSet(viewsets.ModelViewSet):
+    """API для прививок (отдельная сущность с серией и сроком годности)."""
+
+    queryset = Vaccination.objects.select_related(
+        'cat', 'cat__owner', 'clinic', 'created_by'
+    ).all()
+    serializer_class = VaccinationSerializer
+    permission_classes = [IsCatOwnerOrReadOnly]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = VaccinationFilter
+    search_fields = ['vaccine_name', 'manufacturer', 'serial_number', 'cat__name']
+    ordering_fields = ['vaccination_date', 'valid_until', 'created_at']
+    ordering = ['-vaccination_date']
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path='cat/(?P<cat_id>[^/.]+)/active',
+    )
+    def active(self, request, cat_id=None):
+        """Действующие прививки кота (срок годности не истёк)."""
+        cat = get_object_or_404(Cat, id=cat_id)
+        qs = self.get_queryset().filter(cat=cat, valid_until__gte=date.today())
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            return self.get_paginated_response(
+                self.get_serializer(page, many=True).data
+            )
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path='cat/(?P<cat_id>[^/.]+)/expired',
+    )
+    def expired(self, request, cat_id=None):
+        """Просроченные прививки кота."""
+        cat = get_object_or_404(Cat, id=cat_id)
+        qs = self.get_queryset().filter(cat=cat, valid_until__lt=date.today())
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            return self.get_paginated_response(
+                self.get_serializer(page, many=True).data
+            )
+        return Response(self.get_serializer(qs, many=True).data)
+
+
+class DiagnosisViewSet(viewsets.ModelViewSet):
+    """API для диагнозов кота."""
+
+    queryset = Diagnosis.objects.select_related(
+        'cat', 'cat__owner', 'clinic', 'created_by'
+    ).all()
+    serializer_class = DiagnosisSerializer
+    permission_classes = [IsCatOwnerOrReadOnly]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = DiagnosisFilter
+    search_fields = ['title', 'description', 'doctor_name', 'cat__name']
+    ordering_fields = ['diagnosed_at', 'status', 'created_at']
+    ordering = ['-diagnosed_at']
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def mark_cured(self, request, pk=None):
+        diagnosis = self.get_object()
+        if diagnosis.cat.owner != request.user:
+            return Response(
+                {'detail': 'У вас нет прав для этого действия.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if diagnosis.status == Diagnosis.CURED:
+            return Response(
+                {'detail': 'Диагноз уже помечен как излеченный.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        diagnosis.status = Diagnosis.CURED
+        diagnosis.save()
+        return Response(
+            DiagnosisSerializer(diagnosis, context={'request': request}).data
+        )
+
+
+class ReminderViewSet(viewsets.ModelViewSet):
+    """API для напоминаний о предстоящих процедурах и прививках."""
+
+    queryset = Reminder.objects.select_related(
+        'cat', 'cat__owner', 'record', 'vaccination', 'created_by'
+    ).all()
+    serializer_class = ReminderSerializer
+    permission_classes = [IsReminderOwner]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = ReminderFilter
+    search_fields = ['message', 'cat__name']
+    ordering_fields = ['remind_at', 'created_at']
+    ordering = ['remind_at']
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if user.is_authenticated:
+            return qs.filter(cat__owner=user)
+        return qs.none()
+
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def today(self, request):
+        """Напоминания на сегодня для текущего пользователя."""
+        qs = self.get_queryset().filter(remind_at=date.today(), is_sent=False)
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def mark_sent(self, request, pk=None):
+        reminder = self.get_object()
+        if reminder.is_sent:
+            return Response(
+                {'detail': 'Напоминание уже отмечено как отправленное.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reminder.is_sent = True
+        reminder.save()
+        return Response(
+            ReminderSerializer(reminder, context={'request': request}).data
+        )
